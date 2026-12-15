@@ -10,6 +10,9 @@ Method               Complexity                    Notes
 ===================  ============================  ======================
 bfs / dfs            O(V + E)                      visit order from a start
 dijkstra             O(E log V)                    non-negative weights only
+bellman_ford         O(V * E)                      negative weights OK; raises
+                                                   if a negative cycle can
+                                                   reach the goal
 topological_sort     O(V + E)                      directed graphs; raises on cycle
 kruskal_mst          O(E log E)                    undirected; returns a forest
 ===================  ============================  ======================
@@ -228,6 +231,84 @@ class Graph:
         path = [goal]
         while path[-1] != start:
             path.append(previous[path[-1]])
+        path.reverse()
+        return distances[goal], path
+
+    def bellman_ford(self, start: Node, goal: Node) -> Tuple[float, List[Node]]:
+        """Shortest path from ``start`` to ``goal``, negative weights allowed.
+
+        Returns ``(distance, path)`` like :meth:`dijkstra`, and
+        ``(math.inf, [])`` for an unreachable goal. Runs in O(V * E):
+        a shortest simple path uses at most V - 1 edges, so relaxing
+        every edge V - 1 times propagates the true distances one hop
+        further on each pass. That is slower than Dijkstra's heap, but
+        it stays correct with negative edge weights, where Dijkstra's
+        greedy "settle the closest node forever" step breaks.
+
+        If a negative-weight cycle is reachable from ``start`` *and*
+        can reach ``goal``, no shortest path exists (looping the cycle
+        lowers the cost without bound), so ValueError is raised. A
+        negative cycle that cannot reach ``goal`` does not affect the
+        answer and is ignored.
+        """
+        self._require(start)
+        self._require(goal)
+
+        distances: Dict[Node, float] = {node: math.inf for node in self._adjacency}
+        distances[start] = 0.0
+        previous: Dict[Node, Node] = {}
+
+        for _ in range(len(self._adjacency) - 1):
+            updated = False
+            for source, targets in self._adjacency.items():
+                if distances[source] == math.inf:
+                    continue
+                for target, weight in targets.items():
+                    new_distance = distances[source] + weight
+                    if new_distance < distances[target]:
+                        distances[target] = new_distance
+                        previous[target] = source
+                        updated = True
+            if not updated:
+                break  # converged early; no reachable negative cycle
+
+        # One more relaxation pass: any node that can still improve is
+        # on, or downstream of, a reachable negative cycle. Propagate
+        # that taint along outgoing edges; only if it reaches the goal
+        # is the goal's distance actually undefined.
+        tainted = set()
+        for source, targets in self._adjacency.items():
+            if distances[source] == math.inf:
+                continue
+            for target, weight in targets.items():
+                if distances[source] + weight < distances[target]:
+                    tainted.add(target)
+        stack = list(tainted)
+        while stack:
+            node = stack.pop()
+            for neighbour in self._adjacency[node]:
+                if neighbour not in tainted:
+                    tainted.add(neighbour)
+                    stack.append(neighbour)
+        if goal in tainted:
+            raise ValueError(
+                "negative-weight cycle reachable from "
+                f"{start!r} can reach {goal!r}; no shortest path exists"
+            )
+
+        if distances[goal] == math.inf:
+            return math.inf, []
+        if goal == start:
+            return 0.0, [start]
+
+        path = [goal]
+        seen = {goal}
+        while path[-1] != start:
+            predecessor = previous[path[-1]]
+            if predecessor in seen:  # defensive; see taint check above
+                raise ValueError("negative-weight cycle on the shortest path")
+            seen.add(predecessor)
+            path.append(predecessor)
         path.reverse()
         return distances[goal], path
 

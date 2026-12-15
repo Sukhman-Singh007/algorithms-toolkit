@@ -1,4 +1,5 @@
 import math
+import random
 import unittest
 
 from algorithms_toolkit.graph import Graph, UnionFind
@@ -146,6 +147,79 @@ class TestKruskal(unittest.TestCase):
         graph.add_edge("A", "B", 1)
         with self.assertRaises(ValueError):
             graph.kruskal_mst()
+
+
+class TestBellmanFord(unittest.TestCase):
+    def test_negative_edge_beats_direct_route(self):
+        # Dijkstra refuses this graph outright; Bellman-Ford finds
+        # A -> B -> C = 5 + (-4) = 1, cheaper than the direct A -> C = 2.
+        graph = Graph(directed=True)
+        graph.add_edge("A", "C", 2)
+        graph.add_edge("A", "B", 5)
+        graph.add_edge("B", "C", -4)
+        with self.assertRaises(ValueError):
+            graph.dijkstra("A", "C")
+        self.assertEqual(graph.bellman_ford("A", "C"), (1.0, ["A", "B", "C"]))
+
+    def test_agrees_with_dijkstra_on_non_negative_graphs(self):
+        rng = random.Random(20261215)
+        for _ in range(50):
+            graph = Graph(directed=True)
+            for node in range(8):
+                graph.add_node(node)
+            for _ in range(20):
+                graph.add_edge(rng.randrange(8), rng.randrange(8), rng.randint(0, 9))
+            expected_distance, _ = graph.dijkstra(0, 7)
+            distance, path = graph.bellman_ford(0, 7)
+            self.assertEqual(distance, expected_distance)
+            if path:
+                # The returned path must actually realise the distance.
+                walked = sum(
+                    graph.neighbors(a)[b] for a, b in zip(path, path[1:])
+                )
+                self.assertEqual(walked, distance)
+                self.assertEqual((path[0], path[-1]), (0, 7))
+
+    def test_unreachable_goal(self):
+        graph = Graph(directed=True)
+        graph.add_edge("A", "B", -1)
+        graph.add_node("Z")
+        self.assertEqual(graph.bellman_ford("A", "Z"), (math.inf, []))
+
+    def test_start_is_goal(self):
+        graph = Graph(directed=True)
+        graph.add_edge("A", "B", -1)
+        self.assertEqual(graph.bellman_ford("A", "A"), (0.0, ["A"]))
+
+    def test_negative_cycle_reaching_goal_raises(self):
+        graph = Graph(directed=True)
+        graph.add_edge("A", "B", 1)
+        graph.add_edge("B", "C", -2)
+        graph.add_edge("C", "B", 1)  # B -> C -> B totals -1 per loop
+        graph.add_edge("C", "D", 1)
+        with self.assertRaises(ValueError):
+            graph.bellman_ford("A", "D")
+
+    def test_negative_cycle_not_reaching_goal_is_ignored(self):
+        graph = Graph(directed=True)
+        graph.add_edge("A", "B", 1)
+        graph.add_edge("B", "C", -2)
+        graph.add_edge("C", "B", 1)  # negative cycle, but a dead end
+        graph.add_edge("A", "D", 3)
+        self.assertEqual(graph.bellman_ford("A", "D"), (3.0, ["A", "D"]))
+
+    def test_undirected_negative_edge_is_a_negative_cycle(self):
+        # Both directions exist, so A -> B -> A totals -2 per loop.
+        graph = Graph(directed=False)
+        graph.add_edge("A", "B", -1)
+        with self.assertRaises(ValueError):
+            graph.bellman_ford("A", "B")
+
+    def test_unknown_node_raises(self):
+        graph = Graph(directed=True)
+        graph.add_node("A")
+        with self.assertRaises(KeyError):
+            graph.bellman_ford("A", "missing")
 
 
 class TestUnionFind(unittest.TestCase):

@@ -33,6 +33,16 @@ def main() -> None:
     print(f"\nLibrary -> Stadium: {distance:.0f} min via {' -> '.join(path)}")
     print("BFS from Library:  ", campus.bfs("Library"))
 
+    # Negative weights (e.g. a rebate on one leg) need Bellman-Ford:
+    # Dijkstra's greedy settle step is invalid once an edge can refund.
+    fares = Graph(directed=True)
+    fares.add_edge("Home", "Airport", 30)
+    fares.add_edge("Home", "Downtown", 12)
+    fares.add_edge("Downtown", "Airport", 40)
+    fares.add_edge("Airport", "Downtown", -25)  # shuttle credit
+    distance, path = fares.bellman_ford("Home", "Downtown")
+    print(f"\nHome -> Downtown: ${distance:.0f} via {' -> '.join(path)}")
+
     total, mst = campus.kruskal_mst()
     print(f"\nCheapest network connecting all buildings: {total:.0f} min of paths")
     for source, target, weight in mst:

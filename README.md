@@ -55,6 +55,12 @@ type) with:
 - `dijkstra(start, goal)` — shortest path as `(distance, path)` using a
   binary heap, O(E log V); negative weights are rejected, unreachable
   goals return `(inf, [])`
+- `bellman_ford(start, goal)` — same return shape in O(V · E), but
+  negative weights are allowed: it relaxes every edge V − 1 times
+  instead of greedily settling nodes, so it stays correct where
+  Dijkstra breaks. Raises if a negative-weight cycle can reach the
+  goal (looping it would lower the cost without bound, so no shortest
+  path exists); a negative cycle that cannot reach the goal is ignored
 - `topological_sort()` — Kahn's algorithm; raises on cycles
 - `kruskal_mst()` — minimum spanning tree/forest using a union-find
   with path compression and union by rank
@@ -105,7 +111,7 @@ campus.dijkstra("Library", "Engineering")     # (6.0, ['Library', 'Engineering']
 algorithms_toolkit/
     sorting.py     insertion / merge / quick / heap sort
     searching.py   binary search and bounds
-    graph.py       Graph, UnionFind, BFS/DFS/Dijkstra/topo/Kruskal
+    graph.py       Graph, UnionFind, BFS/DFS/Dijkstra/Bellman-Ford/topo/Kruskal
     benchmark.py   sorting benchmark harness + CLI
 examples/demo.py   end-to-end demo
 tests/             unittest suite (edge cases + randomised checks)
@@ -117,8 +123,11 @@ tests/             unittest suite (edge cases + randomised checks)
   `heapq`. This project exists to understand what those do internally.
 - Quicksort's worst case is still O(n²) against adversarial input;
   median-of-three only removes the common sorted-input trap.
-- Dijkstra requires non-negative weights (enforced). Negative weights
-  would need Bellman-Ford, which is not implemented.
+- Dijkstra requires non-negative weights (enforced); use
+  `bellman_ford` for negative weights, at O(V · E) instead of
+  O(E log V). Note an undirected negative edge is itself a negative
+  cycle (traversing it forth and back keeps lowering the cost), so
+  `bellman_ford` raises on one.
 - Benchmark timings are machine-dependent; compare algorithms within
   one run, not absolute numbers across machines.
 
