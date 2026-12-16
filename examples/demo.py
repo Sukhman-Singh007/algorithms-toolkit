@@ -43,6 +43,22 @@ def main() -> None:
     distance, path = fares.bellman_ford("Home", "Downtown")
     print(f"\nHome -> Downtown: ${distance:.0f} via {' -> '.join(path)}")
 
+    # A* on a small grid: Manhattan distance estimates the steps
+    # remaining, so the search heads for the goal instead of
+    # expanding equally in every direction like Dijkstra.
+    grid = Graph(directed=False)
+    for x in range(4):
+        for y in range(4):
+            if (x, y) == (1, 1):  # a wall
+                continue
+            for dx, dy in ((1, 0), (0, 1)):
+                neighbour = (x + dx, y + dy)
+                if neighbour[0] < 4 and neighbour[1] < 4 and neighbour != (1, 1):
+                    grid.add_edge((x, y), neighbour, 1)
+    manhattan = lambda node, goal: abs(node[0] - goal[0]) + abs(node[1] - goal[1])
+    distance, path = grid.a_star((0, 0), (3, 3), manhattan)
+    print(f"\nGrid (0, 0) -> (3, 3) around the wall: {distance:.0f} steps via {path}")
+
     total, mst = campus.kruskal_mst()
     print(f"\nCheapest network connecting all buildings: {total:.0f} min of paths")
     for source, target, weight in mst:

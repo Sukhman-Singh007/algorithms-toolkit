@@ -55,6 +55,11 @@ type) with:
 - `dijkstra(start, goal)` — shortest path as `(distance, path)` using a
   binary heap, O(E log V); negative weights are rejected, unreachable
   goals return `(inf, [])`
+- `a_star(start, goal, heuristic)` — Dijkstra guided by an estimate
+  of the remaining cost (`heuristic(node, goal)`, e.g. Manhattan
+  distance on a grid): the queue is ordered by cost-paid + estimate,
+  so promising directions are explored first. Optimal when the
+  heuristic never overestimates; a zero heuristic reduces to Dijkstra
 - `bellman_ford(start, goal)` — same return shape in O(V · E), but
   negative weights are allowed: it relaxes every edge V − 1 times
   instead of greedily settling nodes, so it stays correct where
@@ -111,7 +116,7 @@ campus.dijkstra("Library", "Engineering")     # (6.0, ['Library', 'Engineering']
 algorithms_toolkit/
     sorting.py     insertion / merge / quick / heap sort
     searching.py   binary search and bounds
-    graph.py       Graph, UnionFind, BFS/DFS/Dijkstra/Bellman-Ford/topo/Kruskal
+    graph.py       Graph, UnionFind, BFS/DFS/Dijkstra/A*/Bellman-Ford/topo/Kruskal
     benchmark.py   sorting benchmark harness + CLI
 examples/demo.py   end-to-end demo
 tests/             unittest suite (edge cases + randomised checks)
@@ -123,6 +128,10 @@ tests/             unittest suite (edge cases + randomised checks)
   `heapq`. This project exists to understand what those do internally.
 - Quicksort's worst case is still O(n²) against adversarial input;
   median-of-three only removes the common sorted-input trap.
+- A*'s optimality depends on the caller's heuristic: admissible
+  (never overestimating) guarantees the shortest path, while an
+  overestimating heuristic can return a suboptimal one. Estimates
+  must be finite, non-negative, and 0 at the goal (enforced).
 - Dijkstra requires non-negative weights (enforced); use
   `bellman_ford` for negative weights, at O(V · E) instead of
   O(E log V). Note an undirected negative edge is itself a negative

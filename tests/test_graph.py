@@ -101,6 +101,80 @@ class TestDijkstra(unittest.TestCase):
         self.assertEqual(path, [1, "two", (3,)])
 
 
+class TestAStar(unittest.TestCase):
+    def test_grid_with_manhattan_heuristic(self):
+        # 4x4 grid, unit steps, one wall cell removed at (1, 1); the
+        # shortest (0, 0) -> (3, 3) route is still 6 steps around it.
+        graph = Graph(directed=False)
+        for x in range(4):
+            for y in range(4):
+                if (x, y) == (1, 1):
+                    continue
+                for dx, dy in ((1, 0), (0, 1)):
+                    neighbour = (x + dx, y + dy)
+                    if neighbour[0] < 4 and neighbour[1] < 4 and neighbour != (1, 1):
+                        graph.add_edge((x, y), neighbour, 1)
+        manhattan = lambda node, goal: abs(node[0] - goal[0]) + abs(node[1] - goal[1])
+        distance, path = graph.a_star((0, 0), (3, 3), manhattan)
+        self.assertEqual(distance, 6)
+        self.assertEqual((path[0], path[-1]), ((0, 0), (3, 3)))
+        self.assertNotIn((1, 1), path)
+        walked = sum(graph.neighbors(a)[b] for a, b in zip(path, path[1:]))
+        self.assertEqual(walked, distance)
+
+    def test_zero_heuristic_agrees_with_dijkstra(self):
+        rng = random.Random(20261216)
+        for _ in range(50):
+            graph = Graph(directed=True)
+            for node in range(8):
+                graph.add_node(node)
+            for _ in range(20):
+                graph.add_edge(rng.randrange(8), rng.randrange(8), rng.randint(0, 9))
+            expected_distance, _ = graph.dijkstra(0, 7)
+            distance, path = graph.a_star(0, 7, lambda node, goal: 0)
+            self.assertEqual(distance, expected_distance)
+            if path:
+                walked = sum(
+                    graph.neighbors(a)[b] for a, b in zip(path, path[1:])
+                )
+                self.assertEqual(walked, distance)
+
+    def test_start_equals_goal_and_unreachable(self):
+        graph = campus_graph()
+        graph.add_node("Island")
+        zero = lambda node, goal: 0
+        self.assertEqual(
+            graph.a_star("Library", "Library", zero), (0.0, ["Library"])
+        )
+        self.assertEqual(
+            graph.a_star("Library", "Island", zero), (math.inf, [])
+        )
+
+    def test_negative_weight_rejected(self):
+        graph = Graph(directed=True)
+        graph.add_edge("A", "B", -1)
+        with self.assertRaises(ValueError):
+            graph.a_star("A", "B", lambda node, goal: 0)
+
+    def test_invalid_heuristic_rejected(self):
+        graph = campus_graph()
+        for bad in (-1, math.inf, math.nan, True):
+            with self.assertRaises(ValueError):
+                graph.a_star(
+                    "Library", "Stadium",
+                    lambda node, goal, bad=bad: 0 if node == goal else bad,
+                )
+        # The goal's own estimate must be exactly 0.
+        with self.assertRaises(ValueError):
+            graph.a_star("Library", "Stadium", lambda node, goal: 1)
+
+    def test_unknown_node_raises(self):
+        graph = Graph()
+        graph.add_node("A")
+        with self.assertRaises(KeyError):
+            graph.a_star("A", "missing", lambda node, goal: 0)
+
+
 class TestTopologicalSort(unittest.TestCase):
     def test_order_respects_every_edge(self):
         graph = Graph(directed=True)

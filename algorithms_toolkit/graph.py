@@ -10,6 +10,7 @@ Method               Complexity                    Notes
 ===================  ============================  ======================
 bfs / dfs            O(V + E)                      visit order from a start
 dijkstra             O(E log V)                    non-negative weights only
+a_star               O(E log V) worst case         heuristic-guided Dijkstra
 bellman_ford         O(V * E)                      negative weights OK; raises
                                                    if a negative cycle can
                                                    reach the goal
@@ -23,7 +24,7 @@ from __future__ import annotations
 import heapq
 import math
 from collections import deque
-from typing import Dict, Hashable, List, Tuple
+from typing import Callable, Dict, Hashable, List, Tuple
 
 Node = Hashable
 Edge = Tuple[Node, Node, float]
@@ -233,6 +234,97 @@ class Graph:
             path.append(previous[path[-1]])
         path.reverse()
         return distances[goal], path
+
+    def a_star(
+        self,
+        start: Node,
+        goal: Node,
+        heuristic: Callable[[Node, Node], float],
+    ) -> Tuple[float, List[Node]]:
+        """Shortest path from ``start`` to ``goal``, guided by a heuristic.
+
+        ``heuristic(node, goal)`` estimates the remaining cost from
+        ``node`` to ``goal`` -- for nodes that are grid coordinates,
+        Manhattan distance is the classic example. The search orders
+        its priority queue by ``g + h`` (cost already paid plus the
+        estimate still to come) instead of Dijkstra's ``g`` alone, so
+        it explores promising directions first and can stop as soon as
+        the goal is popped. With a zero heuristic it *is* Dijkstra.
+
+        The returned path is optimal when the heuristic is
+        *admissible* -- it never overestimates the true remaining
+        cost. (An overestimating heuristic may return a suboptimal
+        path; that trade-off is sometimes made deliberately for speed,
+        but it is the caller's choice to make knowingly.) A node is
+        re-expanded if a cheaper route to it turns up later, so the
+        heuristic does not also need to be consistent. Estimates must
+        be finite and non-negative, with ``heuristic(goal, goal)`` of
+        0; anything else raises ValueError. Like Dijkstra, negative
+        edge weights raise ValueError (use :meth:`bellman_ford`), and
+        unreachable goals return ``(math.inf, [])``.
+        """
+        self._require(start)
+        self._require(goal)
+        for source, targets in self._adjacency.items():
+            for target, weight in targets.items():
+                if weight < 0:
+                    raise ValueError(
+                        f"negative edge weight {weight} on {source!r} -> {target!r}; "
+                        "A* requires non-negative weights"
+                    )
+
+        # Cache estimates: one call per node keeps a heuristic that
+        # changes its mind from corrupting the queue ordering.
+        estimates: Dict[Node, float] = {}
+
+        def estimate(node: Node) -> float:
+            if node not in estimates:
+                value = heuristic(node, goal)
+                if isinstance(value, bool) or not math.isfinite(value) or value < 0:
+                    raise ValueError(
+                        f"heuristic must return a finite, non-negative "
+                        f"estimate, got {value!r} for node {node!r}"
+                    )
+                if node == goal and value != 0:
+                    raise ValueError(
+                        "heuristic(goal, goal) must be 0, "
+                        f"got {value!r}"
+                    )
+                estimates[node] = float(value)
+            return estimates[node]
+
+        estimate(goal)  # validate the goal estimate even if unreachable
+        best_g: Dict[Node, float] = {start: 0.0}
+        previous: Dict[Node, Node] = {}
+        # Heap entries are (g + h, tiebreaker, g, node); the tiebreaker
+        # keeps nodes themselves from ever being compared.
+        counter = 0
+        heap: List[Tuple[float, int, float, Node]] = [
+            (estimate(start), counter, 0.0, start)
+        ]
+
+        while heap:
+            _, _, g_score, node = heapq.heappop(heap)
+            if g_score > best_g.get(node, math.inf):
+                continue  # stale entry; a cheaper route already won
+            if node == goal:
+                path = [goal]
+                while path[-1] != start:
+                    path.append(previous[path[-1]])
+                path.reverse()
+                return g_score, path
+            for neighbour, weight in self._adjacency[node].items():
+                new_g = g_score + weight
+                if new_g < best_g.get(neighbour, math.inf):
+                    best_g[neighbour] = new_g
+                    previous[neighbour] = node
+                    counter += 1
+                    heapq.heappush(
+                        heap,
+                        (new_g + estimate(neighbour), counter, new_g, neighbour),
+                    )
+
+        return math.inf, []
 
     def bellman_ford(self, start: Node, goal: Node) -> Tuple[float, List[Node]]:
         """Shortest path from ``start`` to ``goal``, negative weights allowed.
